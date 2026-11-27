@@ -65,6 +65,11 @@ def safe_json(path):
         return None
 
 
+def as_dict(x):
+    """Treat any non-object JSON value as empty so malformed files fail closed."""
+    return x if isinstance(x, dict) else {}
+
+
 def value_number(x):
     """Reject bool, NaN, infinity and negative where count is expected."""
     if isinstance(x, bool) or not isinstance(x, (int, float)):
@@ -143,7 +148,7 @@ def _inspect_graph(db_path):
             result["safe_agent_permissions"] and
             all(a.get("model") == expected_models.get(a.get("name"))
                 for a in agents) and
-            all(json.loads(fields or "{}").get("model") ==
+            all(as_dict(json.loads(fields or "{}")).get("model") ==
                 expected_models.get(profiles.get(aid, {}).get("name"))
                 for _, kind, aid, fields in nodes if kind == "agent")
         )
@@ -163,7 +168,8 @@ def _inspect_graph(db_path):
         result["stages_completed"] = sum(state == "done" for _, state, _ in agent_steps)
         result["_private_step_data"] = (rid, number, agent_steps)
         return result
-    except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+    except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, AttributeError,
+            json.JSONDecodeError) as exc:
         # Do not return SQLite errors or paths that might expose user data.
         result["errors"].append("WORKFLOW_PROJECTION_INVALID_" + type(exc).__name__.upper())
         return result
@@ -189,7 +195,7 @@ def _verify_native_run(result, project):
             snapshot.get("native_run_number") != number):
         result["errors"].append("NATIVE_FROZEN_SOURCE_HASH_MISMATCH")
         return
-    source = snapshot.get("source") or {}
+    source = as_dict(snapshot.get("source"))
     source_hash = snapshot["team_fingerprint"]
     t = source.get("captured_at_utc")
     entries = source.get("total_entries")
@@ -239,12 +245,12 @@ def _status(project, now):
     ts_age = age(state.get("updated_at_utc"), now)
     result["source_age_seconds"] = round(ts_age, 1) if ts_age is not None else None
     safe = state.get("mode") == "PAPER_ONLY" and state.get("execution_enabled") is False
-    feeds = state.get("feed") or {}
+    feeds = as_dict(state.get("feed"))
     result["scanner_fresh"] = bool(safe and state.get("status") == "RUNNING" and
         ts_age is not None and ts_age <= 85 and
         feeds.get("pumpportal") == "CONNECTED" and
         feeds.get("dexscreener") == "CONNECTED")
-    fast = state.get("fast_monitor") or {}
+    fast = as_dict(state.get("fast_monitor"))
     recent = age(fast.get("last_success_utc"), now)
     result["fast_quote_fresh"] = bool(result["scanner_fresh"] and
         fast.get("enabled") is True and recent is not None and recent <= 20 and
@@ -263,7 +269,7 @@ def _observation(project):
     # A terminal run is not independently validated unless the checker binds
     # its decision to the SAME terminal run identifier. Historic successes
     # must never grandfather a new censored or unobserved period.
-    verdict_run = independent.get("run_id") or (independent.get("metrics") or {}).get("observation_id")
+    verdict_run = independent.get("run_id") or as_dict(independent.get("metrics")).get("observation_id")
     complete = bool(last.get("status") == "OBSERVATION_COMPLETED_NOT_APPROVED" and
         isinstance(last.get("run_id"), str) and last.get("run_id") and
         verdict_run == last.get("run_id") and
@@ -294,7 +300,7 @@ def _dashboard(url):
         with urlopen("http://127.0.0.1:8772/api/operations", timeout=2) as res:
             if res.status != 200:
                 return False
-            data = json.loads(res.read(1024 * 1024))
+            data = as_dict(json.loads(res.read(1024 * 1024)))
             return data.get("execution_enabled") is False and data.get("native_team") is not None
     except (OSError, ValueError, UnicodeError):
         return False

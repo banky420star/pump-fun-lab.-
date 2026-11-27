@@ -253,6 +253,27 @@ class ReadOnlyAuditTests(unittest.TestCase):
         self.assertIsNone(audited.line_value("role: Desk\nrole: Boss", "role"))
         self.assertEqual(audited.line_value("role: Analyst\n", "role"), "Analyst")
 
+    def test_malformed_nested_fields_fail_closed_without_crashing(self):
+        fixture = self.fixture()
+        state = fixture.project / "runtime/live_paper/state.json"
+        data = json.loads(state.read_text())
+        data["feed"] = "CONNECTED"
+        data["fast_monitor"] = ["enabled"]
+        write_json(state, data)
+        write_json(fixture.project / "runtime/paper_observation/independent_validation.json",
+                   {"metrics": "not-an-object", "verdict": "PASS", "passed": 10, "total": 10})
+        snap_file = fixture.project / "runtime/native_team_inputs/run_2.json"
+        snap = json.loads(snap_file.read_text())
+        snap["source"] = ["not", "an", "object"]
+        write_json(snap_file, snap)
+        report = audited.audit(fixture.project, fixture.db, now=NOW)
+        self.assertFalse(report["scanner"]["scanner_fresh"])
+        self.assertFalse(report["scanner"]["fast_quote_fresh"])
+        self.assertFalse(report["observation"]["complete_and_machine_validated"])
+        self.assertFalse(report["native"]["native_loop_verified"])
+        self.assertFalse(report["all_engineering_verified"])
+        self.assertEqual(report["trade_approval"], "BLOCK_REAL_MONEY")
+
     def test_no_sensitive_user_data_in_serialized_status(self):
         fixture = self.fixture()
         result = audited.audit(fixture.project, fixture.db)

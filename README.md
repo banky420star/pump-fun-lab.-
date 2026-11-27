@@ -8,6 +8,8 @@ This public repository contains synthetic demonstrations and an optional bounded
 
 **Run on your Mac:** Download the project, then open **Start-Pumpfun-Lab.command**. It prepares a local environment and offers free discovery or a bounded paper test with private API-key entry. See [Mac startup instructions](docs/run-on-your-mac.md).
 
+**Check a recovered Mac desk:** Open **Start-Runtime-Audit.command** for a read-only, fail-closed audit of the separately installed OpenBot research desk. It writes `output/mac-recovery-audit.json` and can never approve real-money trading. See [Mac recovery audit](docs/mac-ops-recovery.md).
+
 ## Quick start
 
 Python **3.11 or newer**. Offline research has no third-party runtime dependencies. The optional live collector uses the pinned transport in `requirements-live.txt`. Run from the repository root:
